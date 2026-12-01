@@ -1,4 +1,8 @@
-# MiStock
+<p align="center">
+  <img src="assets/icon.png" width="120" alt="Icono de MiStock">
+</p>
+
+<h1 align="center">MiStock</h1>
 
 Programa de escritorio para gestionar productos e inventario de una tienda,
 con precios en USD y Bs (tasa BCV) y captura de productos por Telegram.
