@@ -1,0 +1,66 @@
+name: Compilar Windows
+
+# Genera el paquete portable de MiStock para Windows (.exe + ZIP + SHA-256)
+# en un equipo Windows limpio de GitHub, sin necesidad de una VM local.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Versiones
+        run: |
+          python --version
+          python -c "import PySide6, PyInstaller; print('PySide6', PySide6.__version__); print('PyInstaller', PyInstaller.__version__)"
+
+      - name: Pruebas
+        run: python -m pytest -q
+
+      - name: Compilar el ejecutable
+        run: .\build\windows.bat
+
+      - name: Verificar que el paquete no lleva datos ni tokens
+        run: python build\check_bundle.py dist\MiStock
+
+      - name: Publicar el paquete
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiStock-windows-x64
+          path: |
+            dist/MiStock-windows-x64.zip
+            dist/MiStock-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
