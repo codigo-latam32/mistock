@@ -9,6 +9,19 @@ ejecutar MiStock desde el código fuente, usa el `README.md`.
 
 ---
 
+## Descargar
+
+| Sistema | Paquete |
+|---|---|
+| Windows 10/11 (64 bits) | [MiStock-windows-x64.zip](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip) |
+| Linux (64 bits) | [MiStock-linux-x86_64.tar.gz](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz) |
+
+[Todas las versiones](https://github.com/codigo-latam32/mistock/releases) ·
+[SHA-256 Windows](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip.sha256) ·
+[SHA-256 Linux](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz.sha256)
+
+---
+
 ## 1. Requisitos
 
 | | Mínimo | Recomendado |
@@ -24,11 +37,15 @@ No necesita tarjeta gráfica dedicada, permisos de administrador ni conexión
 permanente. Con 1.000 productos y fotos, la carpeta `data/` ronda los
 100–300 MB.
 
+En Linux, el paquete portable requiere **glibc 2.35 o superior**
+(Ubuntu 22.04+, Debian 12+ y derivados).
+
 ---
 
 ## 2. Instalar en Windows
 
-1. Descarga `MiStock-windows-x64.zip` y su archivo `.sha256`.
+1. Descarga [MiStock-windows-x64.zip](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip)
+   y su archivo [`.sha256`](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip.sha256).
 2. Descomprime el ZIP en una carpeta tuya, por ejemplo:
    `C:\MiStock` o `D:\Programas\MiStock`.
    - **No** lo ejecutes desde dentro del ZIP.
@@ -46,7 +63,8 @@ aplica automáticamente.
 
 ## 3. Instalar en Linux
 
-1. Descarga `MiStock-linux-x86_64.tar.gz` y su `.sha256`.
+1. Descarga [MiStock-linux-x86_64.tar.gz](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz)
+   y su [`.sha256`](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz.sha256).
 2. Extrae el archivo:
 
    ```bash

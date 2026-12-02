@@ -16,6 +16,25 @@ y Windows, sin exigir Python instalado.
 > Para instalar la versión portable (usuario final) usa **`INSTALL.md`**.
 > Este README es para desarrollo y mantenimiento.
 
+## Descargar
+
+**[Última versión publicada](https://github.com/codigo-latam32/mistock/releases/latest)** ·
+[Todas las versiones](https://github.com/codigo-latam32/mistock/releases)
+
+| Sistema | Paquete | Requisitos |
+|---|---|---|
+| **Windows 10/11** (64 bits) | [MiStock-windows-x64.zip](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip) | — |
+| **Linux** (64 bits) | [MiStock-linux-x86_64.tar.gz](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04+, Debian 12+) |
+
+Verificación de integridad:
+[SHA-256 de Windows](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-windows-x64.zip.sha256) ·
+[SHA-256 de Linux](https://github.com/codigo-latam32/mistock/releases/latest/download/MiStock-linux-x86_64.tar.gz.sha256)
+
+Descomprime el paquete y ejecuta `MiStock.exe` (Windows) o `./MiStock` (Linux).
+Los datos se crean en `data/`, junto al ejecutable. **El paquete no incluye
+productos, datos ni credenciales**: cada instalación configura su propio bot
+de Telegram. Instrucciones paso a paso en **[INSTALL.md](INSTALL.md)**.
+
 ## Requisitos
 
 **Versión portable:** Windows 10/11 o Linux de 64 bits, 2 GB de RAM
