@@ -123,6 +123,10 @@ Al abrir MiStock por primera vez:
 4. La tasa BCV se consulta automáticamente. Si no hay internet, la columna
    Bs muestra «—» y puedes fijarla a mano en **«Tasa BCV → Cambiar tasa
    manualmente»**.
+5. Para vender, pulsa **«Vender»** (`F7`), añade productos al carrito y
+   registra la venta: el stock baja solo. En **«Ventas → Historial y
+   reportes»** (`F8`) ves totales por período, los más vendidos y puedes
+   anular una venta (devuelve el stock).
 
 Los datos se guardan en:
 
@@ -131,7 +135,7 @@ MiStock/
 ├─ MiStock(.exe)
 ├─ assets/
 ├─ data/
-│  ├─ inventario.db      ← productos, stock, tasas
+│  ├─ inventario.db      ← productos, stock, ventas, tasas
 │  ├─ images/            ← fotos originales
 │  ├─ thumbs/            ← miniaturas
 │  └─ logs/app.log       ← registro de la aplicación

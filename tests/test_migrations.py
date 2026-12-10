@@ -6,8 +6,8 @@ from app.db.migrations import apply_migrations, latest_version
 def test_fresh_database_has_all_tables(db):
     conn = db.connection()
 
-    assert latest_version() == 2
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert latest_version() == 3
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
 
     tables = {
         row[0]
@@ -22,17 +22,19 @@ def test_fresh_database_has_all_tables(db):
         "bcv_rates",
         "telegram_inbox",
         "products_fts",
+        "sales",
+        "sale_items",
     }
     assert expected <= tables
 
 
 def test_migrations_are_idempotent(db):
-    assert apply_migrations(db) == 2
-    assert apply_migrations(db) == 2
+    assert apply_migrations(db) == 3
+    assert apply_migrations(db) == 3
 
     conn = db.connection()
     assert conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 4
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_telegram_inbox_has_phase4_columns(db):

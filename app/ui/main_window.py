@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from app.config import Config
 from app.core.errors import InventoryError, ValidationError
-from app.core.money import format_rate, format_rate_value, parse_rate
+from app.core.money import format_rate, format_rate_value, format_usd, parse_rate
 from app.core.timeutil import humanize_age, is_older_than
 from app.bot.app import load_owner_chat_id
 from app.db.connection import Database
@@ -38,6 +38,7 @@ from app.db.repos.categories import CategoryRepo
 from app.db.repos.pending import PendingRepo
 from app.db.repos.products import ProductRepo
 from app.db.repos.rates import RateRepo
+from app.db.repos.sales import SalesRepo
 from app.services.bcv import fetch_bcv_rate
 from app.services.images import ImageService
 from app.services.pending import PendingService
@@ -45,13 +46,14 @@ from app.services.rates import RateService
 from app.ui.dialogs import ProductDialog, RateHistoryDialog, StockDialog
 from app.ui.pending_dialog import PendingDialog
 from app.ui.product_model import ProductTableModel
+from app.ui.sales_dialogs import NewSaleDialog, SalesHistoryDialog
 from app.ui.telegram_setup_dialog import TelegramSetupDialog
 from app.workers.bcv_worker import BcvWorker
 from app.workers.telegram_worker import TelegramWorker
 
 LOGGER = logging.getLogger(__name__)
 
-APP_VERSION = "0.5"
+APP_VERSION = "0.6.0"
 BCV_TIMEOUT = (3.0, 6.0)
 RATE_SOURCE_LABELS = {
     "bcv": "Tasa BCV",
@@ -70,6 +72,7 @@ class MainWindow(QMainWindow):
         self.products = ProductRepo(db)
         self.categories = CategoryRepo(db)
         self.rates = RateRepo(db)
+        self.sales = SalesRepo(db)
         self.rate_service = RateService(
             db,
             fetcher=partial(fetch_bcv_rate, timeout=BCV_TIMEOUT, retries=0),
@@ -159,8 +162,12 @@ class MainWindow(QMainWindow):
         header.addWidget(self.change_rate_btn)
 
         self.new_btn = QPushButton("+ Nuevo producto")
-        self.new_btn.setObjectName("primary")
         header.addWidget(self.new_btn)
+
+        self.sell_btn = QPushButton("Vender")
+        self.sell_btn.setObjectName("primary")
+        self.sell_btn.setToolTip("Registrar una venta (F7)")
+        header.addWidget(self.sell_btn)
 
         root.addLayout(header)
 
@@ -272,6 +279,18 @@ class MainWindow(QMainWindow):
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
 
+        sales_menu = self.menuBar().addMenu("&Ventas")
+
+        new_sale_action = QAction("Nueva venta", self)
+        new_sale_action.setShortcut(QKeySequence("F7"))
+        new_sale_action.triggered.connect(self._new_sale)
+        sales_menu.addAction(new_sale_action)
+
+        sales_history_action = QAction("Historial y reportes…", self)
+        sales_history_action.setShortcut(QKeySequence("F8"))
+        sales_history_action.triggered.connect(self._show_sales_history)
+        sales_menu.addAction(sales_history_action)
+
         rate_menu = self.menuBar().addMenu("&Tasa BCV")
 
         refresh_rate_action = QAction("Actualizar desde BCV", self)
@@ -319,6 +338,7 @@ class MainWindow(QMainWindow):
         self.refresh_btn.clicked.connect(lambda: self._refresh(reset_limit=True))
         self.load_more_btn.clicked.connect(self._load_more)
         self.new_btn.clicked.connect(self._new_product)
+        self.sell_btn.clicked.connect(self._new_sale)
         self.edit_btn.clicked.connect(self._edit_selected)
         self.stock_btn.clicked.connect(self._adjust_stock)
         self.deactivate_btn.clicked.connect(self._toggle_active_selected)
@@ -685,6 +705,29 @@ class MainWindow(QMainWindow):
         self.status_label.setText("  ·  ".join(parts))
 
     # --------------------------------------------------------------- Acciones
+    def _new_sale(self) -> None:
+        rate = self.rates.current()
+        dialog = NewSaleDialog(
+            self,
+            products=self.products,
+            sales=self.sales,
+            rate_micros=rate.rate_micros if rate else None,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.sale is None:
+            return
+        self._refresh()
+        self.statusBar().showMessage(
+            f"Venta #{dialog.sale.id} registrada: "
+            f"{format_usd(dialog.sale.total_usd_cents)}",
+            8000,
+        )
+
+    def _show_sales_history(self) -> None:
+        dialog = SalesHistoryDialog(self, self.sales)
+        dialog.exec()
+        if dialog.changed:
+            self._refresh()
+
     def _new_product(self) -> None:
         dialog = ProductDialog(
             self,
@@ -890,7 +933,7 @@ class MainWindow(QMainWindow):
             "Acerca de MiStock",
             "<b>MiStock</b> "
             f"{APP_VERSION}<br>"
-            "Fase 5 · versión portable<br><br>"
+            "Fase 6 · ventas<br><br>"
             f"Datos: {self.config.data_dir}<br>"
             f"SQLite: {sqlite3.sqlite_version}",
         )

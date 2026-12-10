@@ -109,6 +109,11 @@ def usd_to_bs(cents: int, rate_micros: int) -> Decimal:
     return bs.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+def usd_cents_to_bs_cents(cents: int, rate_micros: int) -> int:
+    """Calcula el total en centavos de bolivar, ya redondeado a 2 decimales."""
+    return int(usd_to_bs(cents, rate_micros) * 100)
+
+
 def _format_number(value: Decimal, decimals: int = 2) -> str:
     quantum = Decimal(1).scaleb(-decimals)
     rounded = value.quantize(quantum, rounding=ROUND_HALF_UP)

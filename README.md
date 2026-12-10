@@ -7,8 +7,9 @@
 Programa de escritorio para gestionar productos e inventario de una tienda,
 con precios en USD y Bs (tasa BCV) y captura de productos por Telegram.
 
-**Estado actual: Fase 5 completada** — escritorio funcional con catálogo,
-búsqueda, fotos, stock, tasa BCV automática y bot de Telegram por polling.
+**Estado actual: Fase 6 completada** — escritorio funcional con catálogo,
+búsqueda, fotos, stock, tasa BCV automática, bot de Telegram por polling y
+**módulo de ventas** con historial, anulación y reportes por período.
 Los productos que llegan por Telegram quedan pendientes y se aprueban desde
 la PC. La versión portable se distribuye como carpeta comprimida para Linux
 y Windows, sin exigir Python instalado.
@@ -127,6 +128,13 @@ token y Telegram rechaza uno de los dos.
   `data/images/` y se genera una miniatura automática en `data/thumbs/`.
 - **Ajuste de stock** con entrada, salida o corrección exacta; cada cambio
   queda auditado en `stock_movements`.
+- **Ventas** (`F7`): carrito con búsqueda de productos, cantidades y total en
+  USD y Bs a la tasa vigente. Descuento opcional por línea (casilla que
+  habilita editar el precio, con aviso si queda bajo el precio base). Al
+  registrar, descuenta stock y deja un movimiento `sale` por producto.
+- **Historial y reportes** (`F8`): ventas por período (hoy, 7 días, mes,
+  rango personalizado), totales, productos más vendidos y detalle de cada
+  venta. **Anular** una venta reintegra el stock y conserva el registro.
 - **Desactivar / Reactivar** producto (borrado lógico): el mismo botón cambia
   a «Reactivar» al seleccionar un inactivo, y «Ver inactivos» los muestra en
   gris. No se pierde el historial.
@@ -203,9 +211,10 @@ migraciones, pero **no inserta productos**.
 .venv/bin/python -m pytest
 ```
 
-181 pruebas cubren migraciones, conexiones por hilo, transacciones,
+196 pruebas cubren migraciones, conexiones por hilo, transacciones,
 dinero/redondeo, CRUD, SKU, categorías, búsqueda FTS, auditoría de stock,
-tasas BCV, imágenes, parseo del HTML del BCV, respaldo de tasa, utilidades de
+ventas (stock, descuentos, anulación, totales y reportes), tasas BCV,
+imágenes, parseo del HTML del BCV, respaldo de tasa, utilidades de
 fecha, bandeja de Telegram, parser de pies de foto, aprobación de pendientes,
 limpieza de fotos huérfanas, redacción de tokens en registros, rutas
 portables, guardado de `.env`, asistente de Telegram, verificación del
@@ -229,8 +238,8 @@ inventario-local/
 │  ├─ db/
 │  │  ├─ connection.py         # SQLite WAL, thread-local, transacciones
 │  │  ├─ migrations.py         # PRAGMA user_version
-│  │  ├─ migrations/           # 001_init.sql, 002_telegram_pending.sql
-│  │  └─ repos/                # products, categories, settings, rates, pending
+│  │  ├─ migrations/           # 001_init, 002_telegram_pending, 003_sales
+│  │  └─ repos/                # products, categories, settings, rates, pending, sales
 │  ├─ services/
 │  │  ├─ bcv.py                # cliente y parser de bcv.org.ve
 │  │  ├─ rates.py              # consulta + guardado con respaldo
@@ -245,6 +254,7 @@ inventario-local/
 │     ├─ pending_dialog.py     # aprobación de productos de Telegram
 │     ├─ telegram_setup_dialog.py  # asistente de token sin terminal
 │     ├─ dialogs.py            # producto, stock e historial de tasas
+│     ├─ sales_dialogs.py      # nueva venta, historial, reportes y detalle
 │     ├─ style.py              # hoja de estilos
 │     └─ assets/               # iconos del estilo (marca del checkbox)
 ├─ tests/
@@ -259,8 +269,9 @@ inventario-local/
   `Decimal` y redondeo `HALF_UP` a 2 decimales.
 - **Fechas:** UTC (`datetime('now')`), formato `YYYY-MM-DD HH:MM:SS`.
 - **Borrado:** lógico (`is_active = 0`) para conservar historial.
-- **Stock:** solo cambia por `adjust_stock`/`set_stock`; cada cambio deja
-  una fila en `stock_movements`. `sale` queda reservado para el futuro.
+- **Stock:** cambia por `adjust_stock`/`set_stock` y por las ventas; cada
+  cambio deja una fila en `stock_movements` (`sale` para ventas, `adjustment`
+  para anulaciones y conteos).
 - **Búsqueda:** FTS5 con `remove_diacritics 2`; orden alfabético español
   con la colación `SPANISH_NOCASE` registrada en cada conexión.
 - **Imágenes:** una por producto. Se guardan rutas relativas a `data/` y una
@@ -313,6 +324,6 @@ guardada y permite introducirla a mano.
 
 ## Siguiente fase
 
-Fase 6: módulo de ventas (ya tiene reservado `reason='sale'`), y más adelante
-reportes y exportación. La Fase 5 queda cerrada con el paquete portable para
-Linux y Windows.
+Fase 7: reportes avanzados y exportación (CSV/PDF), y más adelante la venta
+desde Telegram. También quedan pendientes las correcciones de la 0.5.1 y la
+tasa Euro del BCV junto con los paquetes `.deb` y AppImage de la 0.5.2.

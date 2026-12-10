@@ -125,6 +125,65 @@ class PendingProduct:
 
 
 @dataclass(frozen=True, slots=True)
+class SaleItem:
+    id: int
+    sale_id: int
+    product_id: int | None
+    name: str
+    sku: str | None
+    unit_price_usd_cents: int
+    quantity: int
+    line_total_usd_cents: int
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "SaleItem":
+        return cls(
+            id=row["id"],
+            sale_id=row["sale_id"],
+            product_id=row["product_id"],
+            name=row["name"],
+            sku=row["sku"],
+            unit_price_usd_cents=row["unit_price_usd_cents"],
+            quantity=row["quantity"],
+            line_total_usd_cents=row["line_total_usd_cents"],
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Sale:
+    id: int
+    sold_at: str
+    total_usd_cents: int
+    rate_micros: int | None
+    total_bs_cents: int | None
+    note: str | None
+    status: str
+    cancelled_at: str | None
+    items: tuple[SaleItem, ...] = ()
+    item_count: int = 0
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.status == "cancelled"
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "Sale":
+        return cls(
+            id=row["id"],
+            sold_at=row["sold_at"],
+            total_usd_cents=row["total_usd_cents"],
+            rate_micros=row["rate_micros"],
+            total_bs_cents=row["total_bs_cents"],
+            note=row["note"],
+            status=row["status"],
+            cancelled_at=row["cancelled_at"],
+            item_count=(
+                row["item_count"] if "item_count" in row.keys() else 0
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class BcvRate:
     id: int
     rate_micros: int
