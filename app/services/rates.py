@@ -41,7 +41,9 @@ class RateService:
                 or current.value_date == quote.value_date
             )
         ):
-            return current
+            # La tasa no cambio, pero si se consulto ahora: actualizamos la
+            # fecha para que la UI y el refresco automatico no la vean vieja.
+            return repo.touch(current.id)
 
         return repo.set_rate(
             quote.rate_micros,

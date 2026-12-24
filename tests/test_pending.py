@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from app.bot.capture import parse_caption
-from app.core.errors import ValidationError
+from app.core.errors import DuplicateSKU, ValidationError
 from app.db.repos.categories import CategoryRepo
 from app.db.repos.pending import PendingRepo
 from app.db.repos.products import ProductRepo
@@ -48,6 +48,33 @@ def test_pending_repo_stores_and_deduplicates(db):
     assert repo.count() == 1
     assert repo.get(first.id).category == "Bebidas"
     assert repo.get(first.id).sku == "CAF-1"
+
+
+def test_pending_repo_allows_same_photo_in_different_updates(db):
+    repo = PendingRepo(db)
+
+    first = repo.create(
+        chat_id=123,
+        update_id=100,
+        file_unique_id="foto-repetida",
+        name="Café | 4,50 | 1",
+        price_usd_cents=450,
+        stock=1,
+        local_image_path="inbox/telegram_100_foto-repetida.jpg",
+    )
+    second = repo.create(
+        chat_id=123,
+        update_id=101,
+        file_unique_id="foto-repetida",
+        name="Café | 5,00 | 2",
+        price_usd_cents=500,
+        stock=2,
+        local_image_path="inbox/telegram_101_foto-repetida.jpg",
+    )
+
+    assert second.id != first.id
+    assert repo.count() == 2
+    assert repo.get(first.id).local_image_path != repo.get(second.id).local_image_path
 
 
 def test_pending_repo_lists_newest_first(db):
@@ -123,6 +150,81 @@ def test_approve_rejects_pending_without_price(db, tmp_path):
         service.approve(pending.id)
 
     assert service.pending.get(pending.id).status == "pending"
+
+
+def test_approve_rolls_back_everything_if_marking_fails(db, tmp_path, monkeypatch):
+    images, relative = _make_image(tmp_path)
+    service = PendingService(db, images)
+    pending = service.pending.create(
+        chat_id=1,
+        update_id=1,
+        name="Café Molido",
+        price_usd_cents=450,
+        stock=5,
+        category="Nueva categoría",
+        local_image_path=relative,
+    )
+
+    def fail(self, pending_id, product_id):
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(PendingRepo, "mark_approved", fail)
+
+    with pytest.raises(RuntimeError):
+        service.approve(pending.id)
+
+    assert ProductRepo(db).count() == 0
+    assert CategoryRepo(db).list() == []
+    conn = db.connection()
+    assert conn.execute("SELECT COUNT(*) FROM stock_movements").fetchone()[0] == 0
+    stored = service.pending.get(pending.id)
+    assert stored.status == "pending"
+    assert stored.product_id is None
+    assert stored.reviewed_at is None
+    assert (images.data_dir / relative).exists()
+    imported = [
+        path
+        for folder in ("images", "thumbs")
+        if (images.data_dir / folder).is_dir()
+        for path in (images.data_dir / folder).rglob("*")
+        if path.is_file()
+    ]
+    assert imported == []
+
+
+def test_approve_rolls_back_category_and_images_on_duplicate_sku(db, tmp_path):
+    images, relative = _make_image(tmp_path)
+    service = PendingService(db, images)
+    products = ProductRepo(db)
+    products.create(name="Existente", price_usd_cents=100, sku="DUP-1")
+    pending = service.pending.create(
+        chat_id=1,
+        update_id=1,
+        name="Nuevo",
+        price_usd_cents=450,
+        stock=2,
+        sku="DUP-1",
+        category="Categoría nueva",
+        local_image_path=relative,
+    )
+
+    with pytest.raises(DuplicateSKU):
+        service.approve(pending.id)
+
+    assert products.count() == 1
+    assert CategoryRepo(db).list() == []
+    stored = service.pending.get(pending.id)
+    assert stored.status == "pending"
+    assert stored.product_id is None
+    assert (images.data_dir / relative).exists()
+    imported = [
+        path
+        for folder in ("images", "thumbs")
+        if (images.data_dir / folder).is_dir()
+        for path in (images.data_dir / folder).rglob("*")
+        if path.is_file()
+    ]
+    assert imported == []
 
 
 def test_reject_marks_and_removes_inbox_image(db, tmp_path):

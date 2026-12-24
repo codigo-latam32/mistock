@@ -23,12 +23,15 @@ def _make_bundle(tmp_path, *, executable: str = "MiStock") -> Path:
     (bundle / "_internal" / "app" / "db" / "migrations").mkdir(parents=True)
     (bundle / "_internal" / "app" / "ui" / "assets").mkdir(parents=True)
     (bundle / "_internal" / "assets").mkdir(parents=True)
-    (bundle / "_internal" / "app" / "db" / "migrations" / "001_init.sql").write_text(
-        "-- init", encoding="utf-8"
-    )
-    (
-        bundle / "_internal" / "app" / "db" / "migrations" / "002_telegram_pending.sql"
-    ).write_text("-- pending", encoding="utf-8")
+    migrations = bundle / "_internal" / "app" / "db" / "migrations"
+    for name in (
+        "001_init.sql",
+        "002_telegram_pending.sql",
+        "003_sales.sql",
+        "004_telegram_inbox_dedup.sql",
+        "005_categories_spanish_nocase.sql",
+    ):
+        (migrations / name).write_text(f"-- {name}", encoding="utf-8")
     (bundle / "_internal" / "app" / "ui" / "assets" / "check.png").write_bytes(b"png")
     (bundle / "_internal" / "assets" / "icon.png").write_bytes(b"png")
     (bundle / executable).write_text("binario", encoding="utf-8")
@@ -53,6 +56,9 @@ def test_bundle_with_data_or_env_is_rejected(tmp_path):
     bundle = _make_bundle(tmp_path)
     (bundle / "data").mkdir()
     (bundle / ".env").write_text("TELEGRAM_BOT_TOKEN=secreto", encoding="utf-8")
+    (bundle / "telegram.env").write_text(
+        "TELEGRAM_BOT_TOKEN=secreto", encoding="utf-8"
+    )
     (bundle / "inventario.db").write_bytes(b"db")
 
     errors = check_bundle.verify(bundle)
@@ -60,6 +66,7 @@ def test_bundle_with_data_or_env_is_rejected(tmp_path):
     joined = "\n".join(errors)
     assert "data/" in joined
     assert ".env" in joined
+    assert "telegram.env" in joined
     assert "inventario.db" in joined
 
 

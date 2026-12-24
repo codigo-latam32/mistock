@@ -1,4 +1,4 @@
-"""Punto de entrada de MiStock (Fase 5).
+"""Punto de entrada de MiStock.
 
 Uso:
     python main.py
@@ -11,15 +11,21 @@ import sys
 
 from PySide6.QtCore import QLockFile
 from PySide6.QtGui import QColor, QIcon, QPalette
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from app.config import Config, load_config
+from app.core.errors import InventoryError
 from app.core.logsafe import install_secret_filter
 from app.db.connection import Database
 from app.db.migrations import apply_migrations
+from app.db.repos.products import ProductRepo
+from app.db.repos.settings import SettingsRepo
 from app.resources import resource_path
+from app.services.importer import import_inventory
+from app.ui.import_flow import describe_result
 from app.ui.main_window import MainWindow
 from app.ui.style import APP_STYLESHEET
+from app.ui.welcome_dialog import WelcomeDialog
 
 LOGGER = logging.getLogger("mistock")
 
@@ -90,13 +96,77 @@ def _install_exception_hook() -> None:
     sys.excepthook = handle
 
 
+def _run_app(config: Config, app: QApplication) -> int:
+    """Bucle principal: bienvenida, ventana y reimportación desde el menú."""
+    mark_welcome_done = False
+
+    while True:
+        db = Database(config.db_path)
+        apply_migrations(db)
+        settings = SettingsRepo(db)
+        if mark_welcome_done:
+            settings.set("welcome_done", "1")
+            mark_welcome_done = False
+
+        if not settings.get_bool("welcome_done"):
+            if ProductRepo(db).count() > 0:
+                # Instalacion existente que actualiza: no le mostramos la
+                # bienvenida; ya tiene su inventario.
+                settings.set("welcome_done", "1")
+            else:
+                dialog = WelcomeDialog(None, data_dir=config.data_dir)
+                if (
+                    dialog.exec() != QDialog.DialogCode.Accepted
+                    or dialog.action is None
+                ):
+                    db.close()
+                    LOGGER.info("Primer arranque cancelado por el usuario.")
+                    return 0
+                if dialog.action == "import":
+                    folder = dialog.selected_folder
+                    db.close()
+                    if folder is None:
+                        continue
+                    try:
+                        result = import_inventory(folder, config.data_dir)
+                    except InventoryError as exc:
+                        QMessageBox.warning(None, "No se pudo importar", str(exc))
+                        continue
+                    QMessageBox.information(
+                        None, "Inventario importado", describe_result(result)
+                    )
+                    config = load_config()
+                    mark_welcome_done = True
+                    continue
+                settings.set("welcome_done", "1")
+
+        window = MainWindow(db, config)
+        window.show()
+        LOGGER.info("Aplicación iniciada. Datos en %s", config.data_dir)
+        code = app.exec()
+        folder = window.import_folder
+        window.deleteLater()
+        db.close()
+
+        if folder is None:
+            return code
+
+        try:
+            result = import_inventory(folder, config.data_dir)
+        except InventoryError as exc:
+            QMessageBox.warning(None, "No se pudo importar", str(exc))
+            continue
+        QMessageBox.information(
+            None, "Inventario importado", describe_result(result)
+        )
+        config = load_config()
+        LOGGER.info("Reabriendo MiStock tras importar desde %s", folder)
+
+
 def main() -> int:
     config = load_config()
     config.ensure_dirs()
     _setup_logging(config)
-
-    db = Database(config.db_path)
-    apply_migrations(db)
 
     app = QApplication(sys.argv)
     app.setApplicationName("MiStock")
@@ -117,17 +187,11 @@ def main() -> int:
             "MiStock",
             "Ya hay otra instancia del programa abierta.",
         )
-        db.close()
         return 1
 
-    window = MainWindow(db, config)
-    window.show()
-    LOGGER.info("Aplicación iniciada. Datos en %s", config.data_dir)
-
     try:
-        return app.exec()
+        return _run_app(config, app)
     finally:
-        db.close()
         lock.unlock()
         LOGGER.info("Aplicación cerrada.")
 

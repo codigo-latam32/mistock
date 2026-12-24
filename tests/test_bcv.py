@@ -87,6 +87,26 @@ def test_service_does_not_duplicate_unchanged_rate(db):
     assert len(service.db.connection().execute("SELECT id FROM bcv_rates").fetchall()) == 1
 
 
+def test_service_refreshes_fetched_at_when_rate_is_unchanged(db):
+    quote = BcvQuote(rate_micros=926_359_200, value_date="2026-11-27")
+    service = RateService(db, fetcher=lambda: quote)
+    first = service.refresh()
+    db.connection().execute(
+        "UPDATE bcv_rates SET fetched_at = '2020-01-01 00:00:00' WHERE id = ?",
+        (first.id,),
+    )
+
+    second = service.refresh()
+
+    assert second.id == first.id
+    assert second.fetched_at != "2020-01-01 00:00:00"
+    assert (
+        db.connection().execute("SELECT COUNT(*) FROM bcv_rates").fetchone()[0]
+        == 1
+    )
+    assert service.refresh().id == first.id
+
+
 def test_service_records_new_rate_when_value_changes(db):
     quotes = iter(
         [

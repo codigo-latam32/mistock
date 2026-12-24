@@ -41,8 +41,14 @@ def _normalize_number(token: str) -> str:
             token = token.replace(sep, "")
         else:
             integer_part, _, decimal_part = token.partition(sep)
-            # "1.234" se interpreta como miles; "12.5" como decimal.
-            if len(decimal_part) == 3 and integer_part not in ("", "0"):
+            # En formato venezolano la coma es siempre decimal: "1,234" es
+            # 1,234 USD. El punto con tres decimales se interpreta como miles
+            # ("1.234" = 1234 USD): asi se conserva la compatibilidad previa.
+            if (
+                sep == "."
+                and len(decimal_part) == 3
+                and integer_part not in ("", "0")
+            ):
                 token = token.replace(sep, "")
             else:
                 token = token.replace(sep, ".")

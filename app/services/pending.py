@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 
-from app.core.errors import DuplicateCategory, InventoryError, ValidationError
+from app.core.errors import DuplicateCategory, ValidationError
 from app.core.models import PendingProduct, Product
 from app.db.connection import Database
 from app.db.repos.categories import CategoryRepo
@@ -66,7 +66,6 @@ class PendingService:
             min_stock if min_stock is not None else (item.min_stock or 0)
         )
 
-        category_id = self._resolve_category(final_category)
         new_paths: tuple[str, str] | None = None
         if item.local_image_path:
             source = self.images.resolve(item.local_image_path)
@@ -80,25 +79,30 @@ class PendingService:
                 )
 
         try:
-            product = self.products.create(
-                name=final_name,
-                price_usd_cents=final_price,
-                stock=final_stock,
-                sku=final_sku,
-                description=final_description,
-                category_id=category_id,
-                min_stock=final_min_stock,
-                image_path=new_paths[0] if new_paths else None,
-                thumb_path=new_paths[1] if new_paths else None,
-                source="telegram",
-            )
-        except InventoryError:
+            # Producto, categoria nueva y estado del pendiente se confirman
+            # juntos: si algo falla no queda un producto duplicado ni un
+            # pendiente a medias.
+            with self.db.transaction():
+                category_id = self._resolve_category(final_category)
+                product = self.products.create(
+                    name=final_name,
+                    price_usd_cents=final_price,
+                    stock=final_stock,
+                    sku=final_sku,
+                    description=final_description,
+                    category_id=category_id,
+                    min_stock=final_min_stock,
+                    image_path=new_paths[0] if new_paths else None,
+                    thumb_path=new_paths[1] if new_paths else None,
+                    source="telegram",
+                )
+                self.pending.mark_approved(item.id, product.id)
+        except Exception:
             if new_paths is not None:
                 self.images.delete(new_paths[0])
                 self.images.delete(new_paths[1])
             raise
 
-        self.pending.mark_approved(item.id, product.id)
         self._delete_inbox_image(item)
         LOGGER.info("Pendiente %s aprobado como producto %s", item.id, product.id)
         return product

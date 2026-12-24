@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QMessageBox
 
@@ -265,9 +267,13 @@ def test_telegram_setup_dialog_saves_valid_token(qapp, tmp_path, monkeypatch):
         dialog._save()
 
         assert dialog.result() == QDialog.Accepted
-        text = (tmp_path / ".env").read_text(encoding="utf-8")
+        saved = tmp_path / "data" / "telegram.env"
+        text = saved.read_text(encoding="utf-8")
         assert f"TELEGRAM_BOT_TOKEN={_TOKEN}" in text
         assert "TELEGRAM_OWNER_CHAT_ID=1446131493" in text
+        assert not (tmp_path / ".env").exists()
+        if os.name != "nt":
+            assert saved.stat().st_mode & 0o777 == 0o600
     finally:
         dialog.close()
 
@@ -282,5 +288,6 @@ def test_telegram_setup_dialog_rejects_bad_token(qapp, tmp_path, monkeypatch):
         assert dialog.result() != QDialog.Accepted
         assert "formato" in dialog.status_label.text()
         assert not (tmp_path / ".env").exists()
+        assert not (tmp_path / "data" / "telegram.env").exists()
     finally:
         dialog.close()

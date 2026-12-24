@@ -18,7 +18,7 @@ from typing import Iterator
 
 
 @lru_cache(maxsize=4096)
-def _spanish_key(value: str) -> str:
+def spanish_key(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value)
     without_marks = "".join(
         char for char in decomposed if not unicodedata.combining(char)
@@ -26,10 +26,14 @@ def _spanish_key(value: str) -> str:
     return without_marks.casefold()
 
 
+# Se conserva el alias privado por compatibilidad con codigo existente.
+_spanish_key = spanish_key
+
+
 def _spanish_nocase(left: str, right: str) -> int:
     """Orden alfabetico espanol: 'Café' antes que 'Cafetera'."""
-    key_left = _spanish_key(left)
-    key_right = _spanish_key(right)
+    key_left = spanish_key(left)
+    key_right = spanish_key(right)
     return (key_left > key_right) - (key_left < key_right)
 
 
@@ -53,6 +57,7 @@ class Database:
         )
         conn.row_factory = sqlite3.Row
         conn.create_collation("SPANISH_NOCASE", _spanish_nocase)
+        conn.create_function("SPANISH_KEY", 1, spanish_key, deterministic=True)
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA synchronous = NORMAL")

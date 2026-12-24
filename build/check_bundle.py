@@ -9,10 +9,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-FORBIDDEN_NAMES = {".env", "app.lock", "inventario.db"}
+FORBIDDEN_NAMES = {".env", "telegram.env", "app.lock", "inventario.db"}
 REQUIRED_FILES = (
     "app/db/migrations/001_init.sql",
     "app/db/migrations/002_telegram_pending.sql",
+    "app/db/migrations/003_sales.sql",
+    "app/db/migrations/004_telegram_inbox_dedup.sql",
+    "app/db/migrations/005_categories_spanish_nocase.sql",
     "app/ui/assets/check.png",
     "assets/icon.png",
 )

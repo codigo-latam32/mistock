@@ -37,8 +37,9 @@ def build_application(
 ) -> Application:
     if not config.telegram_token:
         raise TelegramConfigError(
-            "Falta TELEGRAM_BOT_TOKEN en el archivo .env. "
-            "Crea un bot con @BotFather y pega el token."
+            "Falta TELEGRAM_BOT_TOKEN en data/telegram.env. "
+            "Crea un bot con @BotFather y pega el token en «Telegram → "
+            "Configurar bot…»."
         )
 
     images = ImageService(config.data_dir)

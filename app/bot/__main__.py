@@ -47,7 +47,8 @@ def main() -> int:
     except TelegramConfigError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         print(
-            "Copia .env.example a .env y escribe TELEGRAM_BOT_TOKEN.\n"
+            "Configura el token con «python -m app.cli telegram-setup» o desde\n"
+            "«Telegram → Configurar bot…» en la app.\n"
             "Luego envía /start al bot desde tu cuenta para vincular el chat.",
             file=sys.stderr,
         )

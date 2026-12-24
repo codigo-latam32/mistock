@@ -74,6 +74,17 @@ class RateRepo:
             raise NotFound(f"No existe la tasa con id {rate_id}.")
         return BcvRate.from_row(row)
 
+    def touch(self, rate_id: int) -> BcvRate:
+        """Marca la fila como consultada ahora sin crear otra entrada."""
+        with self.db.transaction() as conn:
+            cursor = conn.execute(
+                "UPDATE bcv_rates SET fetched_at = datetime('now') WHERE id = ?",
+                (rate_id,),
+            )
+            if cursor.rowcount == 0:
+                raise NotFound(f"No existe la tasa con id {rate_id}.")
+        return self.get(rate_id)
+
     def history(self, limit: int = 30) -> list[BcvRate]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValidationError("El limite debe estar entre 1 y 500.")

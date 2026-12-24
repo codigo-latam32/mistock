@@ -2,7 +2,7 @@
 
 En la versión portable no hay consola, así que este diálogo hace lo mismo
 que ``python -m app.cli telegram-setup``: valida el token, lo guarda en
-``.env`` junto al ejecutable y permite reiniciar el bot.
+``data/telegram.env`` y permite reiniciar el bot.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -34,7 +35,7 @@ from app.config import (
 LOGGER = logging.getLogger(__name__)
 
 BOTFATHER_URL = "https://t.me/BotFather"
-USER_AGENT = "MiStock/0.5"
+USER_AGENT = "MiStock/0.6.1"
 
 
 def check_bot_token(token: str, timeout: float = 12.0) -> str:
@@ -94,7 +95,7 @@ class _TokenCheckWorker(QThread):
 
 
 class TelegramSetupDialog(QDialog):
-    """Pide token y chat id, comprueba el bot y escribe ``.env``."""
+    """Pide token y chat id, comprueba el bot y escribe ``data/telegram.env``."""
 
     def __init__(
         self,
@@ -102,10 +103,12 @@ class TelegramSetupDialog(QDialog):
         *,
         token: str | None = None,
         owner_chat_id: int | None = None,
+        data_dir: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Configurar bot de Telegram")
         self.setMinimumWidth(560)
+        self._data_dir = data_dir
         self._checker: _TokenCheckWorker | None = None
         self.saved_token: str | None = None
         self.saved_chat_id: int | None = None
@@ -240,7 +243,10 @@ class TelegramSetupDialog(QDialog):
 
         try:
             env_path = save_telegram_settings(
-                token, chat_id, clear_owner_if_empty=True
+                token,
+                chat_id,
+                clear_owner_if_empty=True,
+                data_dir=self._data_dir,
             )
         except (OSError, ValueError) as exc:
             QMessageBox.warning(

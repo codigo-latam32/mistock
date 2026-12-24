@@ -211,3 +211,143 @@ def test_save_telegram_settings_rejects_invalid_token(tmp_path):
     with pytest.raises(ValueError):
         save_telegram_settings("token-malo", env_file=tmp_path / ".env")
     assert not (tmp_path / ".env").exists()
+
+
+def test_load_config_migrates_legacy_env_to_data_telegram_env(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("app.config.PROJECT_ROOT", tmp_path)
+    legacy = tmp_path / ".env"
+    legacy.write_text(
+        "\n".join(
+            [
+                f"TELEGRAM_BOT_TOKEN={_TOKEN}",
+                "TELEGRAM_OWNER_CHAT_ID=1446131493",
+                "LOG_LEVEL=debug",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    snapshot = _clean_env()
+    try:
+        config = load_config()
+        assert "TELEGRAM_BOT_TOKEN" not in os.environ
+        assert "LOG_LEVEL" not in os.environ
+    finally:
+        _restore_env(snapshot)
+
+    telegram_file = tmp_path / "data" / "telegram.env"
+    assert config.telegram_token == _TOKEN
+    assert config.telegram_owner_chat_id == 1446131493
+    assert config.log_level == "DEBUG"
+    assert telegram_file.is_file()
+    if os.name != "nt":
+        assert telegram_file.stat().st_mode & 0o777 == 0o600
+
+    saved = telegram_file.read_text(encoding="utf-8")
+    assert f"TELEGRAM_BOT_TOKEN={_TOKEN}" in saved
+    assert "TELEGRAM_OWNER_CHAT_ID=1446131493" in saved
+
+    remaining = legacy.read_text(encoding="utf-8")
+    assert "LOG_LEVEL=debug" in remaining
+    assert "TELEGRAM_BOT_TOKEN" not in remaining
+    assert "TELEGRAM_OWNER_CHAT_ID" not in remaining
+
+
+def test_load_config_migration_removes_legacy_env_with_only_telegram_keys(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("app.config.PROJECT_ROOT", tmp_path)
+    legacy = tmp_path / ".env"
+    legacy.write_text(
+        f"TELEGRAM_BOT_TOKEN={_TOKEN}\nTELEGRAM_OWNER_CHAT_ID=123\n",
+        encoding="utf-8",
+    )
+
+    snapshot = _clean_env()
+    try:
+        config = load_config()
+    finally:
+        _restore_env(snapshot)
+
+    assert config.telegram_token == _TOKEN
+    assert (tmp_path / "data" / "telegram.env").is_file()
+    assert not legacy.exists()
+
+
+def test_load_config_priority_environment_over_telegram_env(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.PROJECT_ROOT", tmp_path)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "telegram.env").write_text(
+        f"TELEGRAM_BOT_TOKEN={_TOKEN}\nTELEGRAM_OWNER_CHAT_ID=111\n",
+        encoding="utf-8",
+    )
+    env_token = "987654321:" + "B" * 30
+
+    snapshot = _clean_env()
+    os.environ["TELEGRAM_BOT_TOKEN"] = env_token
+    os.environ["TELEGRAM_OWNER_CHAT_ID"] = "222"
+    try:
+        config = load_config()
+    finally:
+        _restore_env(snapshot)
+
+    assert config.telegram_token == env_token
+    assert config.telegram_owner_chat_id == 222
+
+
+def test_load_config_telegram_env_wins_and_legacy_keeps_other_keys(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("app.config.PROJECT_ROOT", tmp_path)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    old_token = "123456789:" + "Z" * 30
+    (data_dir / "telegram.env").write_text(
+        f"TELEGRAM_BOT_TOKEN={_TOKEN}\n", encoding="utf-8"
+    )
+    legacy = tmp_path / ".env"
+    legacy.write_text(
+        f"TELEGRAM_BOT_TOKEN={old_token}\n"
+        "TELEGRAM_OWNER_CHAT_ID=333\n"
+        "LOG_LEVEL=DEBUG\n",
+        encoding="utf-8",
+    )
+
+    snapshot = _clean_env()
+    try:
+        config = load_config()
+    finally:
+        _restore_env(snapshot)
+
+    assert config.telegram_token == _TOKEN
+    # El chat no estaba en telegram.env: se conserva como respaldo legado.
+    assert config.telegram_owner_chat_id == 333
+
+    remaining = legacy.read_text(encoding="utf-8")
+    assert "TELEGRAM_BOT_TOKEN" not in remaining
+    assert "TELEGRAM_OWNER_CHAT_ID=333" in remaining
+    assert "LOG_LEVEL=DEBUG" in remaining
+
+
+def test_save_telegram_settings_uses_data_dir_and_cleans_legacy(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("app.config.PROJECT_ROOT", tmp_path)
+    legacy = tmp_path / ".env"
+    legacy.write_text(
+        "TELEGRAM_BOT_TOKEN=viejo\nLOG_LEVEL=DEBUG\n", encoding="utf-8"
+    )
+
+    path = save_telegram_settings(_TOKEN, "1446", data_dir=tmp_path / "data")
+
+    assert path == tmp_path / "data" / "telegram.env"
+    assert f"TELEGRAM_BOT_TOKEN={_TOKEN}" in path.read_text(encoding="utf-8")
+    assert "TELEGRAM_OWNER_CHAT_ID=1446" in path.read_text(encoding="utf-8")
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
+    assert "TELEGRAM_BOT_TOKEN" not in legacy.read_text(encoding="utf-8")
+    assert "LOG_LEVEL=DEBUG" in legacy.read_text(encoding="utf-8")

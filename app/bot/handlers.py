@@ -6,6 +6,7 @@ import logging
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import NetworkError, TelegramError, TimedOut
@@ -57,17 +58,18 @@ def register_handlers(application) -> None:
     application.add_handler(CommandHandler("id", show_id), group=0)
     application.add_handler(CommandHandler("pendientes", list_pending), group=0)
     application.add_handler(CommandHandler("cancelar", cancel_outside), group=0)
-    # Solo mensajes nuevos: un mensaje editado no debe reprocesarse ni
-    # provocar el fallo de `update.effective_message is None`.
+    # Los mensajes nuevos viven en el mismo grupo que la conversacion:
+    # PTB detiene el grupo al primer handler que coincide, asi una foto o un
+    # texto del flujo no recibe ademas la respuesta de quick_capture/unknown.
     application.add_handler(
         MessageHandler(filters.UpdateType.MESSAGE & filters.PHOTO, quick_capture),
-        group=1,
+        group=0,
     )
     application.add_handler(
         MessageHandler(
             filters.UpdateType.MESSAGE & filters.TEXT & ~filters.COMMAND, unknown
         ),
-        group=1,
+        group=0,
     )
     application.add_handler(
         MessageHandler(filters.UpdateType.EDITED, edited_notice), group=2
@@ -93,8 +95,14 @@ def _build_conversation() -> ConversationHandler:
             NAME: [_text_message(receive_name)],
             PRICE: [_text_message(receive_price)],
             STOCK: [_text_message(receive_stock)],
-            CATEGORY: [_text_message(receive_category)],
-            SKU: [_text_message(receive_sku)],
+            CATEGORY: [
+                _text_message(receive_category),
+                CommandHandler("saltar", skip_category),
+            ],
+            SKU: [
+                _text_message(receive_sku),
+                CommandHandler("saltar", skip_sku),
+            ],
             CONFIRM: [CallbackQueryHandler(confirm, pattern=r"^tg:(save|cancel)$")],
         },
         fallbacks=[
@@ -126,7 +134,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     services = _services(context)
     chat_id = update.effective_chat.id
     owner = _owner_id(context)
-    context.user_data.clear()
+    _clear_capture(context, services)
 
     if owner is None:
         context.application.bot_data["owner_chat_id"] = chat_id
@@ -198,7 +206,7 @@ async def list_pending(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 async def new_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await _require_owner(update, context):
         return ConversationHandler.END
-    context.user_data.clear()
+    _clear_capture(context, _services(context))
     context.user_data["flow"] = True
     await update.effective_message.reply_text(
         "Envíame una foto del producto o escribe /saltar si no tienes."
@@ -210,6 +218,8 @@ async def receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     if not await _require_owner(update, context):
         return ConversationHandler.END
     services = _services(context)
+    old_relative = context.user_data.pop("image_path", None)
+    _discard_inbox_image(services, old_relative)
     try:
         relative, unique_id, file_id = await _download_photo(update, services)
     except (TelegramError, OSError) as exc:
@@ -229,9 +239,11 @@ async def receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 async def skip_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await _require_owner(update, context):
         return ConversationHandler.END
-    context.user_data.pop("image_path", None)
+    services = _services(context)
+    relative = context.user_data.pop("image_path", None)
     context.user_data.pop("file_unique_id", None)
     context.user_data.pop("photo_file_id", None)
+    _discard_inbox_image(services, relative)
     await update.effective_message.reply_text("¿Nombre del producto?")
     return NAME
 
@@ -295,12 +307,34 @@ async def receive_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     return SKU
 
 
+async def skip_category(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _require_owner(update, context):
+        return ConversationHandler.END
+    context.user_data["category"] = None
+    await update.effective_message.reply_text(
+        "¿SKU o código? Escríbelo o /saltar para dejarlo vacío."
+    )
+    return SKU
+
+
 async def receive_sku(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await _require_owner(update, context):
         return ConversationHandler.END
     text = (update.effective_message.text or "").strip()
     context.user_data["sku"] = None if text.casefold() in {"", "-", "sin"} else text
+    return await _send_confirmation(update, context)
 
+
+async def skip_sku(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    if not await _require_owner(update, context):
+        return ConversationHandler.END
+    context.user_data["sku"] = None
+    return await _send_confirmation(update, context)
+
+
+async def _send_confirmation(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
     data = context.user_data
     lines = [
         "Confirma el producto:",
@@ -329,15 +363,19 @@ async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not await _require_owner(update, context):
         return ConversationHandler.END
 
+    services = _services(context)
     if query.data == "tg:cancel":
+        image_path = context.user_data.get("image_path")
         context.user_data.clear()
+        _discard_inbox_image(services, image_path)
         await query.edit_message_text("Captura cancelada.")
         return ConversationHandler.END
 
     data = context.user_data
-    services = _services(context)
+    image_path = data.get("image_path")
     if not data.get("name") or data.get("price_usd_cents") is None:
         context.user_data.clear()
+        _discard_inbox_image(services, image_path)
         await query.edit_message_text(
             "Esta captura ya fue guardada o cancelada."
         )
@@ -359,15 +397,18 @@ async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             sku=data.get("sku"),
             category=data.get("category"),
             min_stock=0,
-            local_image_path=data.get("image_path"),
+            local_image_path=image_path,
             photo_file_id=data.get("photo_file_id"),
         )
     except InventoryError as exc:
         context.user_data.clear()
+        _discard_inbox_image(services, image_path)
         await query.edit_message_text(f"No se pudo guardar: {exc}")
         return ConversationHandler.END
 
     context.user_data.clear()
+    if pending.local_image_path != image_path:
+        _discard_inbox_image(services, image_path)
     _notify_pending(context)
     await query.edit_message_text(
         f"Guardado como pendiente #{pending.id}.\n"
@@ -378,7 +419,7 @@ async def confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    context.user_data.clear()
+    _clear_capture(context, _services(context))
     await update.effective_message.reply_text("Captura cancelada.")
     return ConversationHandler.END
 
@@ -386,7 +427,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def cancel_outside(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not await _require_owner(update, context):
         return
-    context.user_data.clear()
+    _clear_capture(context, _services(context))
     await update.effective_message.reply_text("No hay ninguna captura en curso.")
 
 
@@ -435,9 +476,12 @@ async def quick_capture(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             photo_file_id=file_id,
         )
     except InventoryError as exc:
+        _discard_inbox_image(services, relative)
         await update.effective_message.reply_text(f"No se pudo guardar: {exc}")
         return
 
+    if pending.local_image_path != relative:
+        _discard_inbox_image(services, relative)
     _notify_pending(context)
     await update.effective_message.reply_text(
         f"Guardado como pendiente #{pending.id}: {captured.name}.\n"
@@ -510,12 +554,47 @@ async def _download_photo(
 ) -> tuple[str, str, str]:
     photo = update.effective_message.photo[-1]
     telegram_file = await photo.get_file()
-    filename = f"telegram_{photo.file_unique_id}.jpg"
+    # La misma foto puede reenviarse en otra captura (distinto update_id):
+    # el nombre incluye el update_id para no sobrescribir el archivo previo.
+    update_id = getattr(update, "update_id", None)
+    prefix = str(update_id) if update_id is not None else uuid4().hex[:12]
+    filename = f"telegram_{prefix}_{photo.file_unique_id}.jpg"
     target = services.data_dir / "inbox" / filename
     target.parent.mkdir(parents=True, exist_ok=True)
-    await telegram_file.download_to_drive(custom_path=str(target))
+    try:
+        await telegram_file.download_to_drive(custom_path=str(target))
+    except Exception:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     relative = target.relative_to(services.data_dir).as_posix()
     return relative, photo.file_unique_id, photo.file_id
+
+
+def _discard_inbox_image(services: BotServices, relative: str | None) -> None:
+    """Borra una foto descargada que nunca llego a un pendiente."""
+    if not relative:
+        return
+    path = services.images.resolve(relative)
+    if path is None:
+        return
+    inbox = (services.data_dir / "inbox").resolve()
+    try:
+        path.resolve().relative_to(inbox)
+    except (OSError, ValueError):
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        LOGGER.warning("No se pudo borrar la foto descartada: %s", path)
+
+
+def _clear_capture(context: ContextTypes.DEFAULT_TYPE, services: BotServices) -> None:
+    relative = context.user_data.get("image_path")
+    context.user_data.clear()
+    _discard_inbox_image(services, relative)
 
 
 def _notify_pending(context: ContextTypes.DEFAULT_TYPE) -> None:

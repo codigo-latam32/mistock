@@ -7,7 +7,7 @@ import sqlite3
 from app.core.errors import DuplicateCategory, NotFound, ValidationError
 from app.core.models import Category
 from app.core.validators import clean_name
-from app.db.connection import Database
+from app.db.connection import Database, spanish_key
 
 
 class CategoryRepo:
@@ -19,7 +19,8 @@ class CategoryRepo:
         try:
             with self.db.transaction() as conn:
                 cursor = conn.execute(
-                    "INSERT INTO categories (name) VALUES (?)", (cleaned,)
+                    "INSERT INTO categories (name, name_key) VALUES (?, ?)",
+                    (cleaned, spanish_key(cleaned)),
                 )
         except sqlite3.IntegrityError as exc:
             raise DuplicateCategory(f"Ya existe la categoria «{cleaned}».") from exc
@@ -33,7 +34,8 @@ class CategoryRepo:
 
     def get_by_name(self, name: str) -> Category | None:
         row = self.db.connection().execute(
-            "SELECT * FROM categories WHERE name = ? COLLATE NOCASE", (name.strip(),)
+            "SELECT * FROM categories WHERE name_key = ?",
+            (spanish_key(name.strip()),),
         ).fetchone()
         return Category.from_row(row) if row is not None else None
 
@@ -54,8 +56,8 @@ class CategoryRepo:
         try:
             with self.db.transaction() as conn:
                 cursor = conn.execute(
-                    "UPDATE categories SET name = ? WHERE id = ?",
-                    (cleaned, category_id),
+                    "UPDATE categories SET name = ?, name_key = ? WHERE id = ?",
+                    (cleaned, spanish_key(cleaned), category_id),
                 )
                 if cursor.rowcount == 0:
                     raise NotFound(f"No existe la categoria con id {category_id}.")

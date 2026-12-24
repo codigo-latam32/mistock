@@ -6,6 +6,7 @@ import logging
 import sqlite3
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
@@ -44,6 +45,7 @@ from app.services.images import ImageService
 from app.services.pending import PendingService
 from app.services.rates import RateService
 from app.ui.dialogs import ProductDialog, RateHistoryDialog, StockDialog
+from app.ui.import_flow import ask_import_source
 from app.ui.pending_dialog import PendingDialog
 from app.ui.product_model import ProductTableModel
 from app.ui.sales_dialogs import NewSaleDialog, SalesHistoryDialog
@@ -53,7 +55,7 @@ from app.workers.telegram_worker import TelegramWorker
 
 LOGGER = logging.getLogger(__name__)
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.6.1"
 BCV_TIMEOUT = (3.0, 6.0)
 RATE_SOURCE_LABELS = {
     "bcv": "Tasa BCV",
@@ -85,6 +87,12 @@ class MainWindow(QMainWindow):
         self._telegram_worker: TelegramWorker | None = None
         self._bot_error: str | None = None
         self._closing = False
+        self.import_folder: Path | None = None
+
+        try:
+            self.pending_service.cleanup_orphan_inbox()
+        except Exception:  # noqa: BLE001 - la limpieza nunca impide arrancar
+            LOGGER.warning("No se pudieron limpiar fotos huérfanas", exc_info=True)
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -272,6 +280,10 @@ class MainWindow(QMainWindow):
         refresh_action.setShortcut(QKeySequence("F5"))
         refresh_action.triggered.connect(lambda: self._refresh(reset_limit=True))
         file_menu.addAction(refresh_action)
+
+        import_action = QAction("Importar datos de otra instalación…", self)
+        import_action.triggered.connect(self._import_data)
+        file_menu.addAction(import_action)
 
         file_menu.addSeparator()
         quit_action = QAction("Salir", self)
@@ -552,6 +564,17 @@ class MainWindow(QMainWindow):
             return
         RateHistoryDialog(self, history).exec()
 
+    def _import_data(self) -> None:
+        folder = ask_import_source(
+            self, self.config.data_dir, restart_note=True
+        )
+        if folder is None:
+            return
+        self.import_folder = folder
+        # main.py cierra la base, importa con respaldo y vuelve a abrir la
+        # ventana con los datos nuevos.
+        self.close()
+
     # ------------------------------------------------------------- Telegram
     def _update_pending_badge(self) -> None:
         try:
@@ -618,6 +641,7 @@ class MainWindow(QMainWindow):
             self,
             token=self.config.telegram_token,
             owner_chat_id=self.config.telegram_owner_chat_id,
+            data_dir=self.config.data_dir,
         )
         if dialog.exec() != QDialog.Accepted or not dialog.saved_token:
             return
@@ -933,7 +957,7 @@ class MainWindow(QMainWindow):
             "Acerca de MiStock",
             "<b>MiStock</b> "
             f"{APP_VERSION}<br>"
-            "Fase 6 · ventas<br><br>"
+            "Ventas, importación y Telegram<br><br>"
             f"Datos: {self.config.data_dir}<br>"
             f"SQLite: {sqlite3.sqlite_version}",
         )

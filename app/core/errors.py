@@ -27,3 +27,7 @@ class InsufficientStock(InventoryError):
 
 class TelegramConfigError(InventoryError):
     """Falta el token del bot o no se pudo iniciar Telegram."""
+
+
+class ImportDataError(InventoryError):
+    """No se pudieron validar o importar datos de otra instalacion."""

@@ -271,7 +271,11 @@ def cmd_telegram(_args: argparse.Namespace) -> int:
         owner = load_owner_chat_id(config, db)
         print(
             "Token: "
-            + ("configurado" if config.telegram_token else "FALTA en .env")
+            + (
+                "configurado"
+                if config.telegram_token
+                else "FALTA en data/telegram.env"
+            )
         )
         print(f"Chat dueño: {owner if owner is not None else 'sin vincular'}")
         print(f"Pendientes: {PendingRepo(db).count()}")
@@ -280,7 +284,7 @@ def cmd_telegram(_args: argparse.Namespace) -> int:
         else:
             print(
                 "Ejecuta: python -m app.cli telegram-setup\n"
-                "o crea un bot con @BotFather y escribe TELEGRAM_BOT_TOKEN en .env"
+                "o configura el bot desde «Telegram → Configurar bot…» en la app."
             )
     finally:
         db.close()
@@ -306,9 +310,11 @@ def cmd_telegram_setup(_args: argparse.Namespace) -> int:
         "Chat id del dueño (opcional, Enter para vincular con /start): "
     ).strip()
 
+    config = load_config()
+    config.ensure_dirs()
     try:
-        env_path = save_telegram_settings(token, owner_raw)
-    except ValueError as exc:
+        env_path = save_telegram_settings(token, owner_raw, data_dir=config.data_dir)
+    except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
@@ -420,7 +426,7 @@ def build_parser() -> argparse.ArgumentParser:
     telegram_parser.set_defaults(func=cmd_telegram)
 
     setup_parser = subparsers.add_parser(
-        "telegram-setup", help="guarda el token del bot en .env"
+        "telegram-setup", help="guarda el token del bot en data/telegram.env"
     )
     setup_parser.set_defaults(func=cmd_telegram_setup)
 

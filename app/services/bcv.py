@@ -27,7 +27,7 @@ BCV_URL = "https://www.bcv.org.ve/"
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36 MiStock/0.5"
+        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36 MiStock/0.6.1"
     ),
     "Accept-Language": "es-VE,es;q=0.9",
 }

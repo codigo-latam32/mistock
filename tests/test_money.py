@@ -29,6 +29,8 @@ from app.core.money import (
         ("1.234,56", 123456),
         ("1,234.56", 123456),
         ("1.234", 123400),
+        ("1,234", 123),
+        ("1,235", 124),
         ("12.5", 1250),
         ("0.500", 50),
         (12.5, 1250),
@@ -48,6 +50,8 @@ def test_parse_usd_rejects_invalid_values(raw):
 def test_parse_rate():
     assert parse_rate("36,5872") == 36_587_200
     assert parse_rate("36.5872") == 36_587_200
+    # La coma es siempre decimal (no separador de miles).
+    assert parse_rate("1,234") == 1_234_000
 
 
 @pytest.mark.parametrize("raw", ["0", "0,0000", "-1", "abc"])

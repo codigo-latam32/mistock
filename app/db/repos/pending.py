@@ -46,7 +46,10 @@ class PendingRepo:
             ):
                 raise ValidationError(f"El {label} no es válido.")
 
-        existing = self._find_existing(update_id, file_unique_id)
+        # La idempotencia se basa solo en update_id (el identificador unico
+        # de cada actualizacion de Telegram). Una misma foto puede enviarse
+        # varias veces con distinto pie o caption y son capturas distintas.
+        existing = self._find_existing(update_id)
         if existing is not None:
             if existing.status == "pending":
                 return existing
@@ -86,7 +89,7 @@ class PendingRepo:
                 )
                 pending_id = int(cursor.lastrowid)
         except sqlite3.IntegrityError:
-            existing = self._find_existing(update_id, file_unique_id)
+            existing = self._find_existing(update_id)
             if existing is not None:
                 if existing.status == "pending":
                     return existing
@@ -97,20 +100,12 @@ class PendingRepo:
 
         return self.get(pending_id)
 
-    def _find_existing(
-        self, update_id: int | None, file_unique_id: str | None
-    ) -> PendingProduct | None:
-        conn = self.db.connection()
-        row = None
-        if update_id is not None:
-            row = conn.execute(
-                "SELECT * FROM telegram_inbox WHERE update_id = ?", (update_id,)
-            ).fetchone()
-        if row is None and file_unique_id:
-            row = conn.execute(
-                "SELECT * FROM telegram_inbox WHERE file_unique_id = ?",
-                (file_unique_id,),
-            ).fetchone()
+    def _find_existing(self, update_id: int | None) -> PendingProduct | None:
+        if update_id is None:
+            return None
+        row = self.db.connection().execute(
+            "SELECT * FROM telegram_inbox WHERE update_id = ?", (update_id,)
+        ).fetchone()
         return PendingProduct.from_row(row) if row is not None else None
 
     def get(self, pending_id: int) -> PendingProduct:

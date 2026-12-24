@@ -62,3 +62,20 @@ def test_history_limit_validation(rates):
 def test_missing_rate_id(rates):
     with pytest.raises(NotFound):
         rates.get(999)
+    with pytest.raises(NotFound):
+        rates.touch(999)
+
+
+def test_touch_updates_fetched_at_without_creating_history(rates, db):
+    rate = rates.set_rate(36_000_000)
+    db.connection().execute(
+        "UPDATE bcv_rates SET fetched_at = '2020-01-01 00:00:00' WHERE id = ?",
+        (rate.id,),
+    )
+
+    touched = rates.touch(rate.id)
+
+    assert touched.id == rate.id
+    assert touched.rate_micros == rate.rate_micros
+    assert touched.fetched_at != "2020-01-01 00:00:00"
+    assert len(rates.history()) == 1
